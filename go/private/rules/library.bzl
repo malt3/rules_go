@@ -17,6 +17,7 @@ load(
     "asm_exts",
     "cgo_exts",
     "go_exts",
+    "runfiles_group_attrs",
     "syso_exts",
 )
 load(
@@ -202,7 +203,7 @@ go_library = go_rule(
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
         ),
-    },
+    } | runfiles_group_attrs(["cdeps"]),
     provides = [GoArchive, GoInfo],
     doc = """This builds a Go library from a set of source files that are all part of
     the same package.

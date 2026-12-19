@@ -376,3 +376,26 @@ go_deps.archive_override(
 
 -   Fetching dependencies from Git repositories
 -   `go.mod` `exclude` directices
+
+## Runfiles groups
+
+Packagers using [rules_runfiles_group](https://github.com/bazel-contrib/rules_runfiles_group)
+can discover groups through aspect hints on `go_binary`, `go_test`,
+`go_library`, and `go_source`. Existing Go targets need no BUILD changes.
+
+A binary or test has an executable group named by its label. Go links
+package code into the executable, so `deps` and `embed` propagate only
+runtime inputs. The shared `rules_go#data` group collects data files,
+runfiles links, and C runtime dependencies, including shared libraries
+added at link time. This lets a file supplied directly and through a
+filegroup or C dependency share one group.
+
+A library explicitly listed in `data` contributes its export file. Nested
+Go executables retain their own groups. If another target on the same
+`data` list also exports a nested executable, the whole list shares the
+data group to avoid packaging the executable twice. Prefer an `alias`
+to a filegroup when forwarding an executable. Opaque rules on separate
+dependency paths can hide repeated executables from the describer.
+
+See the [integration tests](../../../tests/core/runfiles_group/BUILD.bazel)
+for examples of checking group membership and ordinary runfiles lookup.

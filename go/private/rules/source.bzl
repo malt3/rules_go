@@ -15,6 +15,7 @@
 load(
     "//go/private:common.bzl",
     "GO_TOOLCHAIN",
+    "runfiles_group_attrs",
 )
 load(
     "//go/private:context.bzl",
@@ -82,7 +83,7 @@ go_source = rule(
             """,
         ),
         "_go_config": attr.label(default = "//:go_config"),
-    },
+    } | runfiles_group_attrs(),
     toolchains = [GO_TOOLCHAIN],
     provides = [GoInfo],
     doc = """This declares a set of source files and related dependencies that can be embedded into one of the

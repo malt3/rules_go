@@ -229,3 +229,16 @@ RULES_GO_IS_BZLMOD_REPO = RULES_GO_REPO_NAME.lstrip("@") != "io_bazel_rules_go" 
 # Marks an action as supporting path mapping (--experimental_output_paths=strip).
 # See https://www.youtube.com/watch?v=Et1rjb7ixUU for more details.
 SUPPORTS_PATH_MAPPING_REQUIREMENT = {"supports-path-mapping": "1"}
+
+# rules_runfiles_group is a Bzlmod dependency only. Like platforms.bzl,
+# check for canonical labels so this also works in the main repository.
+RUNFILES_GROUPS_ENABLED = RULES_GO_REPO_NAME.startswith("@@")
+
+def runfiles_group_attrs(extra_deps = []):
+    """Registers the Bzlmod runfiles-group describer for a Go rule."""
+    if not RUNFILES_GROUPS_ENABLED:
+        return {}
+    return {
+        "_aspect_rule_hints": attr.label_list(default = [Label("//go/private/rules/runfiles_group:go")]),
+        "_runfiles_group_attrs": attr.string_list(default = ["data", "deps", "embed"] + extra_deps),
+    }

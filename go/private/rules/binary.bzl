@@ -23,6 +23,7 @@ load(
     "cgo_exts",
     "go_exts",
     "has_instrumented_package",
+    "runfiles_group_attrs",
     "syso_exts",
 )
 load(
@@ -286,7 +287,7 @@ def _go_binary_impl(ctx):
 
     return providers
 
-def _go_binary_kwargs(go_cc_aspects = []):
+def _go_binary_kwargs(go_cc_aspects = [], extra_attrs = {}):
     return {
         "cfg": go_transition,
         "implementation": _go_binary_impl,
@@ -532,7 +533,7 @@ def _go_binary_kwargs(go_cc_aspects = []):
             "_bincov": attr.label(
                 default = "//go/tools/bzltestutil/bincov",
             ),
-        },
+        } | extra_attrs,
         "exec_groups": {
             "go_link": exec_group(
                 toolchains = [GO_TOOLCHAIN] + CGO_TOOLCHAINS,
@@ -549,7 +550,7 @@ def _go_binary_kwargs(go_cc_aspects = []):
         """,
     }
 
-go_binary = go_rule(executable = True, **_go_binary_kwargs())
+go_binary = go_rule(executable = True, **_go_binary_kwargs(extra_attrs = runfiles_group_attrs(["cdeps"])))
 go_non_executable_binary = go_rule(executable = False, **_go_binary_kwargs(
     go_cc_aspects = [_go_cc_aspect],
 ))

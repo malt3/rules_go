@@ -25,6 +25,7 @@ load(
     "cgo_exts",
     "go_exts",
     "has_instrumented_package",
+    "runfiles_group_attrs",
     "syso_exts",
 )
 load(
@@ -494,7 +495,7 @@ _go_test_kwargs = {
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
         ),
-    },
+    } | runfiles_group_attrs(["cdeps", "_testmain_additional_deps"]),
     "executable": True,
     "test": True,
     "exec_groups": {

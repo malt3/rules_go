@@ -376,3 +376,41 @@ go_deps.archive_override(
 
 -   Fetching dependencies from Git repositories
 -   `go.mod` `exclude` directices
+
+## Runfiles groups
+
+Packagers using [rules_runfiles_group](https://github.com/bazel-contrib/rules_runfiles_group)
+can discover groups through aspect hints on `go_binary`, `go_test`,
+`go_library`, and `go_source`. Existing Go targets need no BUILD changes.
+
+A Go binary or test has an executable group named by its label. Go links
+package code into the executable, so `deps` and `embed` propagate only
+runtime inputs. A library listed explicitly in `data` contributes its
+export file.
+
+For each `data` dependency, Go takes `DefaultInfo.files` and
+`DefaultInfo.data_runfiles`, including runfiles links. When the dependency
+describes those runfiles, Go forwards its groups and metadata. Any extra
+default outputs get a group named by the dependency label. A dependency
+without a describer, or one whose default runfiles differ from its data
+runfiles, gets a label-named group containing exactly what Go consumes.
+
+A file can belong to several groups. For example, a nested binary keeps
+its executable group even if a filegroup also supplies that executable.
+The packager resolves overlapping paths. To bundle data together, use a
+[packaging policy](https://github.com/bazel-contrib/rules_runfiles_group/blob/main/docs/grouping-policies.md).
+Pass `policy = ":layout"` to the packaging rule to keep the executable
+for `//cmd:app` separate and combine the remaining inputs into one group.
+
+```starlark
+load("@rules_runfiles_group//runfiles_group:policy.bzl", "runfiles_group_policy")
+
+runfiles_group_policy(
+    name = "layout",
+    groups = {"app": ["//cmd:app"]},
+    rest = "one",
+)
+```
+
+See the [integration tests](../../../tests/core/runfiles_group/BUILD.bazel)
+for examples of checking group membership and ordinary runfiles lookup.

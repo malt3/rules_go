@@ -1,0 +1,285 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_runfiles_group//runfiles_group:runfiles_group_analysis_test.bzl", "runfiles_group_analysis_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//go:def.bzl", "go_binary", "go_library", "go_source", "go_test")
+load(":membership.bzl", "forward_source", "group_name", "grouped_data", "grouped_data_describer", "linked_data", "linked_data_describer", "membership_test", "opaque_linked_data")
+
+go_library(
+    name = "lib",
+    srcs = ["message/message.go"],
+    data = ["message.txt"],
+    importpath = "example.org/message",
+)
+
+go_binary(
+    name = "app",
+    srcs = ["main.go"],
+    deps = [
+        ":lib",
+        "//go/runfiles",
+    ],
+)
+
+runfiles_group_analysis_test(
+    name = "coverage_test",
+    binaries = [":app"],
+    expected_executable_group = group_name(":app"),
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+membership_test(
+    name = "membership_test",
+    binary = ":outer",
+    expected = {
+        group_name(":app"): ":app",
+        group_name(":foreign"): "run.sh",
+        group_name(":lib"): ":lib",
+        group_name(":message.txt"): "message.txt",
+        group_name(":outer"): ":outer",
+        "fixture#first": "message/message.go",
+        "fixture#second": "message/message_test.go",
+    },
+)
+
+sh_test(
+    name = "runtime_test",
+    srcs = ["run.sh"],
+    args = ["$(location :app)"],
+    data = [":app"],
+)
+
+linked_data_describer(name = "describe_links")
+
+linked_data(
+    name = "links",
+    src = "message.txt",
+    default_only = "main.go",
+    outputs = [
+        "message/message.go",
+        "message/message_test.go",
+    ],
+)
+
+alias(
+    name = "links_alias",
+    actual = ":links",
+)
+
+# Both labels keep their claims on the same two links. The packager
+# decides which group supplies each destination.
+opaque_linked_data(
+    name = "same_links",
+    src = "message.txt",
+    default_only = "main.go",
+)
+
+go_test(
+    name = "message_test",
+    srcs = ["message/message_test.go"],
+    data = [
+        ":links_alias",
+        ":same_links",
+    ],
+    embed = [":lib"],
+    deps = ["//go/runfiles"],
+)
+
+runfiles_group_analysis_test(
+    name = "embedded_test",
+    binaries = [":message_test"],
+    expected_executable_group = group_name(":message_test"),
+    expected_group_names = [
+        group_name(":links"),
+        group_name(":message.txt"),
+        group_name(":same_links"),
+        group_name(":message_test"),
+    ],
+    overlapping_group_behavior = "ignore",
+    require_describer = True,
+)
+
+grouped_data_describer(name = "describe_foreign")
+
+grouped_data(
+    name = "foreign",
+    extra = "run.sh",
+    first = "message/message.go",
+    second = "message/message_test.go",
+)
+
+go_binary(
+    name = "outer",
+    srcs = ["main.go"],
+    data = [
+        ":app",
+        ":foreign",
+        ":lib",
+    ],
+    deps = [
+        ":lib",
+        "//go/runfiles",
+    ],
+)
+
+runfiles_group_analysis_test(
+    name = "nested_data_test",
+    binaries = [":outer"],
+    expected_executable_group = group_name(":outer"),
+    expected_group_names = [
+        "fixture#first",
+        "fixture#second",
+        group_name(":app"),
+        group_name(":foreign"),
+        group_name(":lib"),
+        group_name(":message.txt"),
+        group_name(":outer"),
+    ],
+    overlapping_group_behavior = "error",
+    require_describer = True,
+)
+
+runfiles_group_analysis_test(
+    name = "cgo_test",
+    binaries = ["//tests/core/cgo:generated_dylib_test"],
+    expected_executable_group = group_name("//tests/core/cgo:generated_dylib_test"),
+    overlapping_group_behavior = "error",
+    require_describer = True,
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Only a source-only wrapper over a cgo library supplies the message.
+# run.sh reaches the binary three ways, including through the C library.
+cc_library(
+    name = "cc_data",
+    data = [
+        "message.txt",
+        "run.sh",
+    ],
+    linkstatic = True,
+)
+
+go_library(
+    name = "cgo_message",
+    srcs = ["message/message.go"],
+    cdeps = [":cc_data"],
+    cgo = True,
+    importpath = "example.org/message",
+)
+
+forward_source(
+    name = "forwarded",
+    lib = ":cgo_message",
+)
+
+go_source(
+    name = "source",
+    embed = [":forwarded"],
+)
+
+go_library(
+    name = "wrapped",
+    embed = [":source"],
+    importpath = "example.org/message",
+)
+
+filegroup(
+    name = "bundle",
+    srcs = ["run.sh"],
+)
+
+go_binary(
+    name = "overlap",
+    srcs = ["main.go"],
+    data = [
+        "run.sh",
+        ":bundle",
+    ],
+    deps = [
+        ":wrapped",
+        "//go/runfiles",
+    ],
+)
+
+runfiles_group_analysis_test(
+    name = "overlap_test",
+    binaries = [":overlap"],
+    expected_group_names = [
+        group_name(":bundle"),
+        group_name(":forwarded"),
+        group_name(":run.sh"),
+        group_name(":overlap"),
+    ],
+    overlapping_group_behavior = "ignore",
+    require_describer = True,
+)
+
+filegroup(
+    name = "wrapped_app",
+    srcs = [
+        "message.txt",
+        ":app",
+    ],
+)
+
+# No DefaultInfo.files here. The executable arrives through data_runfiles.
+filegroup(
+    name = "app_runfiles",
+    data = [":app"],
+)
+
+linked_data(
+    name = "app_links",
+    src = ":app",
+    canonical = True,
+    default_only = "main.go",
+)
+
+# Each wrapper also supplies the executable at its original destination.
+_REPEATED = {
+    "repeated_app": ":wrapped_app",
+    "repeated_links": ":app_links",
+    "repeated_runfiles": ":app_runfiles",
+}
+
+[go_binary(
+    name = name,
+    srcs = ["main.go"],
+    data = [
+        ":app",
+        wrapper,
+    ],
+    deps = [
+        ":lib",
+        "//go/runfiles",
+    ],
+) for name, wrapper in _REPEATED.items()]
+
+[runfiles_group_analysis_test(
+    name = name + "_test",
+    binaries = [":" + name],
+    expected_group_names = sorted([
+        group_name(":app"),
+        group_name(":message.txt"),
+        group_name(wrapper),
+    ]) + [group_name(":" + name)],
+    overlapping_group_behavior = "ignore",
+    require_describer = True,
+) for name, wrapper in _REPEATED.items()]
+
+# The wrapper and the nested binary both claim the executable, even when
+# another path already supplies the message.
+membership_test(
+    name = "overlap_membership_test",
+    binary = ":repeated_app",
+    expected = {
+        group_name(":app"): ":app",
+        group_name(":message.txt"): "message.txt",
+        group_name(":repeated_app"): ":repeated_app",
+        group_name(":wrapped_app"): ":wrapped_app",
+    },
+)

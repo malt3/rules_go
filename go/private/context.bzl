@@ -462,7 +462,8 @@ def new_go_info(
         "_package_metadata": package_metadata,
     }
 
-    for e in getattr(attr, "embed", []):
+    embedded = getattr(attr, "embed", [])
+    for e in embedded:
         _merge_embed(go_info, e)
 
     go_info["deps"] = _dedup_archives(go_info["deps"])
@@ -488,7 +489,15 @@ def new_go_info(
                 fail("source {} has C/C++ extension, but cgo was not enabled (set 'cgo = True')".format(f.path))
 
     if resolver:
-        resolver(go, attr, go_info, _merge_embed)
+        # The merge helper contributes both deps and their source runfiles.
+        # Distinguish these from archives the resolver adds to deps alone.
+        embedded = list(embedded)
+
+        def merge(source, embed):
+            _merge_embed(source, embed)
+            embedded.append(embed)
+
+        resolver(go, attr, go_info, merge)
 
         # TODO(zbarsky): Remove this once downstream has a chance to migrate.
         if verify_resolver_deps:
@@ -500,6 +509,21 @@ def new_go_info(
                           "This will be an error in the future.")
                     go_info["deps"] = [get_archive(dep) for dep in go_info["deps"]]
                     break
+
+    if resolver or any([hasattr(get_source(e), "_resolver_deps") for e in embedded]):
+        # _collect_runfiles includes all direct deps, even if a resolver
+        # later changes them. Each embedded source also brings its collected
+        # deps. Only the remaining selected archives need separate groups.
+        collected = {a.data.file: True for a in deps}
+        for e in embedded:
+            src = get_source(e)
+            pending = getattr(src, "_resolver_deps", {})
+            for a in src.deps:
+                if a.data.file not in pending:
+                    collected[a.data.file] = True
+        missing = {a.data.file: a for a in go_info["deps"] if a.data.file not in collected}
+        if missing:
+            go_info["_resolver_deps"] = missing
 
     return GoInfo(**go_info)
 

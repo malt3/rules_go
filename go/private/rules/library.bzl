@@ -17,6 +17,7 @@ load(
     "asm_exts",
     "cgo_exts",
     "go_exts",
+    "runfiles_group_attrs",
     "syso_exts",
 )
 load(
@@ -30,6 +31,7 @@ load(
     "//go/private:providers.bzl",
     "GoArchive",
     "GoInfo",
+    "GoRuntimeGroupsInfo",
 )
 load(
     "//go/private/actions:baseline_coverage.bzl",
@@ -59,6 +61,7 @@ def _go_library_impl(ctx):
 
     return [
         go_info,
+        GoRuntimeGroupsInfo(),
         archive,
         DefaultInfo(
             files = depset([archive.data.export_file]),
@@ -202,7 +205,7 @@ go_library = go_rule(
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
         ),
-    },
+    } | runfiles_group_attrs(["cdeps"]),
     provides = [GoArchive, GoInfo],
     doc = """This builds a Go library from a set of source files that are all part of
     the same package.

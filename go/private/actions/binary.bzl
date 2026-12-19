@@ -72,11 +72,14 @@ def emit_binary(
         info_file = info_file,
         exec_group = link_exec_group,
     )
-    cgo_dynamic_deps = [
+    runfiles = go._ctx.runfiles(files = cgo_dynamic_deps(archive)).merge(archive.runfiles)
+
+    return archive, executable, runfiles
+
+def cgo_dynamic_deps(archive):
+    """Returns shared libraries added to the linked executable's runfiles."""
+    return [
         d
         for d in archive.cgo_deps.to_list()
         if has_shared_lib_extension(d.basename)
     ]
-    runfiles = go._ctx.runfiles(files = cgo_dynamic_deps).merge(archive.runfiles)
-
-    return archive, executable, runfiles

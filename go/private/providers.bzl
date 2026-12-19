@@ -18,6 +18,11 @@
 # See go/providers.rst#GoInfo for full documentation.
 GoInfo = provider()
 
+GoRuntimeGroupsInfo = provider(
+    doc = "Marks a target whose describer follows the Go runtime even when its default runfiles are empty.",
+    fields = [],
+)
+
 # This compiled form of a package used in transitive dependencies.
 # This is a configuration specific provider.
 # See go/providers.rst#GoArchiveData for full documentation.

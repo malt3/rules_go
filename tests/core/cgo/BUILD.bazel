@@ -147,6 +147,7 @@ go_test(
     srcs = ["dylib_test.go"],
     embed = [":generated_dylib_client"],
     rundir = ".",
+    visibility = ["//tests/core/runfiles_group:__pkg__"],
 )
 
 go_library(
